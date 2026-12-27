@@ -48,7 +48,12 @@ li button{width:auto;padding:4px 10px;font-size:.8rem}
 #cal button.neg{background:var(--out);color:var(--card)}
 #cal button.now{border:2px solid var(--gold)}
 textarea{width:100%;margin:8px 0;font:inherit;font-size:16px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
-#quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.quick-item{min-width:0;display:flex;flex-direction:column;gap:6px}
+.quick-name{min-height:64px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8px 4px;line-height:1.5}
+.quick-payments{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.quick-payments button{font-size:.72rem;padding:6px 2px;display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+.quick-payments button:active{border-color:var(--gold);background:var(--bg)}
 #cyl{display:flex;flex-wrap:wrap;gap:12px}
 .cyl{width:calc(33.3% - 8px);text-align:center;font-size:.85rem}
 .tube{width:64px;height:110px;margin:auto;border:3px solid var(--line);border-radius:10px 10px 22px 22px;position:relative;overflow:hidden;background:var(--card)}
@@ -217,19 +222,42 @@ const defaults=[{id:'net',name:'اینترنت',amt:80000,cat:'قبض',max:0},{i
 const items=()=>[...new Map((cfg.items||defaults).map(i=>[i.name,i])).values()];
 let editItem=null,pending=null;
 $('iCat').innerHTML=$('cat').innerHTML;
-async function addQuick(it,btn){
+async function addQuick(it,payment,btn){
   if(!ready)return;
-  if(!it.amt){$('tOut').click();$('cat').value=it.cat;pending=it;$('msg').textContent='مبلغ '+it.name+' را وارد کن و ثبت را بزن.';$('amt').focus();return}
-  const e={type:'out',amount:it.amt,cat:it.cat,name:it.name,item:it.id,cash:$('pay').value==='cash',date:ago(0),at:Date.now()},id='q'+e.at;
+  if(!it.amt){
+    $('tOut').click();
+    $('cat').value=it.cat;
+    $('pay').value=payment;
+    pending=it;
+    $('msg').textContent='مبلغ '+it.name+' را وارد کن و ثبت را بزن.';
+    $('amt').focus();
+    return;
+  }
+  const e={type:'out',amount:it.amt,cat:it.cat,name:it.name,item:it.id,cash:payment==='cash',date:ago(0),at:Date.now()},id='q'+e.at;
   btn.disabled=true;
   try{
-    if(local){entries.push({...e,id});persist();render()}else await col.doc(id).set(e);
-    $('msg').textContent=it.name+' به هزینه‌های امروز اضافه شد.';
+    if(local){entries.push({...e,id});persist();render()}
+    else await col.doc(id).set(e);
+    $('msg').textContent=it.name+' ('+(payment==='cash'?'نقدی':'کارت')+') ثبت شد.';
   }catch{$('msg').textContent='ثبت نشد؛ دوباره امتحان کن.'}
   setTimeout(()=>btn.disabled=false,800);
 }
 function renderItems(){
-  $('quick').replaceChildren(...items().map(it=>{const b=el('button',it.name);b.append(el('div',it.amt?fmt(it.amt):'مبلغ دلخواه','mut'));b.onclick=()=>addQuick(it,b);return b}));
+  $('quick').replaceChildren(...items().map(it=>{
+    const wrap=el('div','','quick-item');
+    const name=el('div','','box quick-name');
+    name.append(el('b',it.name),el('small',it.amt?fmt(it.amt)+' '+cfg.cur:'مبلغ دلخواه','mut'));
+    const choices=el('div','','quick-payments');
+    const cash=el('button','💵 نقدی'),card=el('button','💳 کارت');
+    cash.type=card.type='button';
+    cash.setAttribute('aria-label','ثبت '+it.name+' با پرداخت نقدی');
+    card.setAttribute('aria-label','ثبت '+it.name+' با کارت بانکی');
+    cash.onclick=()=>addQuick(it,'cash',cash);
+    card.onclick=()=>addQuick(it,'card',card);
+    choices.append(cash,card);
+    wrap.append(name,choices);
+    return wrap;
+  }));
   const month=entries.filter(e=>e.type==='out'&&monthKey(e.date)===monthKey(ago(0)));
   const capped=items();
   $('cyl').replaceChildren(...(capped.length?capped.map(it=>{
